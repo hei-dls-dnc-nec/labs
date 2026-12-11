@@ -26,3 +26,4 @@
 #let simulation-url = [`http://<SIM_ID>.n32x.hevs.ch:8080`]
 #let wago-ip = [`192.168.1.2`]
 #let simulation-ip = [`192.168.1.5`]
+#let simulation-modbus-port = [`502`]

@@ -264,17 +264,346 @@ The simulation device reaches the broker through its own uplink to the school ne
   + The same sequence with `closed`: the echo of `valve/set`, then `valve/state` = `closed` and the new `flow_lpm` value.
 ]
 
+#pagebreak()
+
 = The Spring Controller
 
+You will now implement parts of the controller for the Bodmen spring. This section first sets up your project, then describes the two interfaces your controller uses: Modbus/TCP and MQTT.
 
+#task[Set Up the Controller][
 
+  You will get the code of the controller and configure it for your rack.
+  No deliverables required for this task.
 
-#todo[
-Part 2
-  + Modbus to read bottom flow of source 2 and quality of source 2
-  + Modbus to write the bottom valve of source 2
-  + MQTT to read top flow of source 2
-  + MQTT to write top valve of source 2
-  + Close both valve if quality under treshold
-  + Send modbus alarm to general controller if delta between both flow higher than treshold
+  #subtask[
+    In PyCharm, fetch and pull the latest changes from the repository:\
+    #repository-link
+  ]
+
+  #subtask[
+    Copy the file `.env.template` to a new file named `.env`.
+  ]
+
+  #subtask[
+    Adapt the following values in `.env` and leave all the others unchanged:
+
+    #table(
+      columns: (auto, auto, 1fr),
+      table.header([Variable], [Value], [Description]),
+      [`MQTT_HOST`], mqtt-broker-host, [MQTT broker],
+      [`MQTT_PORT`], mqtt-broker-port, [Port of the MQTT broker],
+      [`MQTT_USERNAME`], [`<USER_NAME>`], [Your user name, for example `dls07`],
+      [`MQTT_PASSWORD`], [generated password], [The password you use in MQTTX],
+      [`MODBUS_HOST`], simulation-ip, [Simulation device],
+      [`MODBUS_PORT`], simulation-modbus-port, [Modbus/TCP port of the simulation device],
+    )
+  ]
+
+  #subtask[
+    Open the folder `source_controller`. You will work in this folder for the rest of the lab.
+  ]
+
+][][
+  No deliverable.
+]
+
+== Modbus Interface
+
+Your controller reaches the local elements, at the reservoir, over Modbus/TCP. The simulation device (#simulation-ip, port #simulation-modbus-port) is the Modbus server.
+
+#figure(
+  table(
+    columns: (auto, auto, auto, 1fr),
+    table.header([Element], [Type], [Address], [Value]),
+    [Inlet valve], [Coil], [0], [`1` = open, `0` = closed],
+    [Inflow meter], [Input register], [2], [L/min × 10, for example `1183` = 118.3 L/min],
+    [Turbidity sensor], [Input register], [7], [NTU × 100, for example `85` = 0.85 NTU],
+  ),
+  kind: table,
+  caption: [Modbus addresses of the Bodmen spring]
+) <tab:modbus>
+
+Read the input registers with function code `0x4`. Read the coil with function code `0x1` and write it with function code `0x5`.
+
+The inflow meter measures the water that arrives at the reservoir, after the losses in the pipe.
+Take the scaling of the values in @tab:modbus into account.
+
+== MQTT Interface
+
+Your controller uses MQTT for two purposes: to reach the remote elements at the spring, and to exchange data with SCADA. The column _Controller_ tells you whether your controller publishes or subscribes to the topic.
+
+In the tables, `…` stands for the topic prefix given above the table. All the messages use QoS 1. The payloads are plain text, without quotes or units, and the decimal separator is a point.
+
+=== Remote Elements at the Spring
+
+Prefix: `<USER_NAME>/spring/bodmen`
+
+#figure(
+  table(
+    columns: (auto, 1fr, auto, auto),
+    table.header([Topic], [Description], [Controller], [Payload]),
+    [`…/flow_lpm`], [Value of the flow meter at the spring], [subscribes], [number, L/min],
+    [`…/valve/state`], [Current state of the spring valve], [subscribes], [`open` / `closed`],
+    [`…/valve/set`], [Command to open or close the spring valve], [publishes], [`open` / `closed`],
+  ),
+  kind: table,
+  caption: [MQTT topics of the remote elements]
+) <tab:mqtt:remote>
+
+The simulation publishes `flow_lpm` and `valve/state` as retained messages, when it connects and each time the value changes. The command `valve/set` must _not_ be retained.
+
+=== Local Values for SCADA
+
+SCADA reads the values of the remote devices directly over MQTT (@tab:mqtt:remote), but it cannot read the local elements of Bodmen over Modbus. Your controller therefore reads them over Modbus and publishes them over MQTT: it _relays_ them. Publish the scaled values in L/min and NTU, not the raw values of the registers.
+
+Prefix: `<USER_NAME>/controller/spring/bodmen`
+
+#figure(
+  table(
+    columns: (auto, 1fr, auto, auto),
+    table.header([Topic], [Description], [Controller], [Payload]),
+    [`…/inflow_lpm/state`], [Value of the inflow meter at the reservoir], [publishes], [number, L/min],
+    [`…/turbidity_ntu/state`], [Value of the turbidity sensor at the reservoir], [publishes], [number, NTU],
+    [`…/inlet_valve/state`], [State of the inlet valve at the reservoir], [publishes], [`open` / `closed`],
+  ),
+  kind: table,
+  caption: [MQTT topics of the relayed values]
+) <tab:mqtt:relay>
+
+=== Operation from SCADA
+
+The operator sets the operating mode and the limits in SCADA, and sees the alarms there. Each setting has two topics: SCADA sends the new value on `…/set`, and the controller confirms the value it uses on `…/state`.
+
+Prefix: `<USER_NAME>/controller/spring/bodmen`
+
+#figure(
+  table(
+    columns: (auto, 1fr, auto, auto),
+    table.header([Topic], [Description], [Controller], [Payload]),
+    table.cell(colspan: 4)[_Settings_],
+    [`…/mode/state`], [Current operating mode of the valves], [publishes], table.cell(rowspan: 2)[`auto` / \ `force_open` / \ `force_close`],
+    [`…/mode/set`], [New operating mode of the valves], [subscribes],
+    [`…/turbidity_limit_ntu/state`], [Current turbidity limit of the incoming water], [publishes], table.cell(rowspan: 2)[number ≥ 0, NTU],
+    [`…/turbidity_limit_ntu/set`], [New turbidity limit], [subscribes],
+    [`…/auto_shutoff_enable/state`], [Whether the valves close automatically when the turbidity is above the limit], [publishes], table.cell(rowspan: 2)[`true` / `false`],
+    [`…/auto_shutoff_enable/set`], [Turn the automatic shutoff on or off], [subscribes],
+    [`…/leak_threshold_pct/state`], [Current leak threshold: accepted water loss between the spring and the reservoir], [publishes], table.cell(rowspan: 2)[number 0–100, %],
+    [`…/leak_threshold_pct/set`], [New leak threshold], [subscribes],
+    table.cell(colspan: 4)[_Alarms_],
+    [`…/turbidity_lockout/state`], [Turbidity alarm: the turbidity is above the limit, even if the automatic shutoff is off], [publishes], [`true` / `false`],
+    [`…/leak_alarm/state`], [Leak alarm: the water loss is above the leak threshold], [publishes], [`true` / `false`],
+  ),
+  kind: table,
+  caption: [MQTT topics for the operation from SCADA]
+) <tab:mqtt:scada>
+
+The controller publishes all its `…/state` topics as retained messages. The `…/set` topics are not retained.
+
+The controller also publishes its own status, `online` or `offline`, on `<USER_NAME>/controller/status`. SCADA shows the Bodmen spring as reachable only while this status is `online`.
+
+== Implementation
+
+Most of the controller is already implemented for you: the connections to the broker and to the Modbus server, the settings and alarms for SCADA, and the main loop. You complete selected functions that are still empty.
+
+#task[Implement the Remote Elements][
+
+  You will connect your controller to the remote devices at the spring: subscribe to the flow meter and command the spring valve. Work in `source_controller/mqtt.py`.
+
+  #subtask[
+    Read the example below. It uses the functions `subscribe` and `publish` from\
+    `source_controller/internal/helpers.py`, here for a room with a temperature sensor and a lamp.
+
+    // emph cancels the italics of the task text
+    #block(breakable: false, emph[
+      #sourcecode(numbering: none)[```python
+      # Called each time a message arrives on the topic
+      def on_temperature(payload: str) -> None:
+          print("Temperature:", payload)
+
+      # Receive the messages of the temperature sensor
+      subscribe("room/temperature", on_temperature)
+
+      # Send a command to the lamp
+      publish("room/lamp/set", "on", retain=False)
+      ```]
+    ])
+
+    #infobox[
+      - Both functions add `<USER_NAME>/` in front of the topic. Do not write it yourself.
+      - `publish` sends retained messages by default. Use `retain=False` for a command.
+    ]
+  ]
+
+  #subtask[
+    Implement the body of `set_spring_valve()`, following the comments in the code:
+    - Find the topic and the payloads of the valve command in @tab:mqtt:remote.
+    - Publish the payload that matches the parameter `is_open`.
+  ]
+
+  #subtask[
+    Implement the body of `subscribe_spring_flow()`, following the comments in the code:
+    - Find the topic of the spring flow meter in @tab:mqtt:remote.
+    - Subscribe to it with the handler `_on_spring_flow`.
+  ]
+
+  #subtask[
+    Implement the body of `_on_spring_flow()`, following the comments in the code:
+    - Check that the payload is a number equal to or greater than 0.0.
+    - Save the value with the appropriate helper function.
+  ]
+
+  #subtask[
+    Start a Wireshark capture, then start your controller in PyCharm or in a terminal:
+    #shell[```shell
+    uv run source-controller
+    ```]
+
+    Find the `Subscribe Request` for the spring flow.
+  ]
+
+][][
+
+]
+
+#task[Implement the Local Elements][
+
+  You will connect your controller to the local devices at the reservoir: command the inlet valve, and read the inflow meter and the turbidity sensor. Work in `source_controller/modbus.py`.
+
+  #subtask[
+    Read the example below. It uses the functions `read_input_register` and `write_coil` from
+    `source_controller/internal/helpers.py`, here for a heating system with a thermometer and a pump.
+
+    // emph cancels the italics of the task text
+    #block(breakable: false, emph[
+      #sourcecode(numbering: none)[```python
+      # Read the thermometer: input register at address 12
+      temperature = read_input_register(12)
+      print("Temperature:", temperature)
+
+      # Turn on the pump: coil at address 4
+      write_coil(4, True)
+      ```]
+    ])
+
+    #infobox[
+      `read_input_register` returns the raw value of the register, without any scaling.
+    ]
+  ]
+
+  #subtask[
+    Implement the body of `read_inflow_lpm()`, following the comments in the code:
+    - Find the address and the scaling of the inflow meter in @tab:modbus.
+    - Read the register and return the value in L/min.
+  ]
+
+  #subtask[
+    Implement the body of `read_turbidity_ntu()`, following the comments in the code:
+    - Find the address and the scaling of the turbidity sensor in @tab:modbus.
+    - Read the register and return the value in NTU.
+  ]
+
+  #subtask[
+    Implement the body of `write_inlet_valve()`, following the comments in the code:
+    - Find the address of the inlet valve in @tab:modbus.
+    - Write the parameter `is_open` to this address.
+  ]
+
+][][
+
+]
+
+#task[Relay the Local Values][
+
+  You will relay the local values to SCADA: read them over Modbus and publish them over MQTT. Work in `source_controller/relay.py`.
+
+  #subtask[
+    Implement the body of `relay_inflow()`, following the comments in the code:
+    - Find the topic of the inflow in @tab:mqtt:relay.
+    - Read the inflow with the suitable function you implemented earlier.
+    - Publish the value on the topic.
+    - Return the value as well.
+  ]
+
+  #subtask[
+    Implement the body of `relay_turbidity()` in the same way, with the topic of the turbidity in @tab:mqtt:relay and the function you implemented earlier.
+  ]
+
+  #subtask[
+    Start a Wireshark capture with the display filter `modbus`, then start your controller. Check that SCADA shows the inflow and the turbidity of Bodmen.
+  ]
+
+  #subtask[
+    In your capture, observe how your controller polls the registers:
+    - Find the requests that read the inflow meter and the turbidity sensor.
+    - How often does your controller send them?
+  ]
+
+  #subtask[
+    In SCADA, set the operating mode of Bodmen to *Force-Close*, then to *Force-Open*. Find the two `Write Single Coil` requests in your capture. Which values does your controller write?
+  ]
+
+  #subtask[
+    Set the operating mode back to *Auto* and stop your controller.
+  ]
+
+][][
+
+]
+
+#task[Implement the Control Logic][
+
+  You will implement the logic that commands both valves of Bodmen and raises the turbidity alarm. Work in `source_controller/logic.py`.
+
+  Read the functions `compute_leak_alarm()` and `decide_valve_open()`, which are already implemented. They show how to get the current values and settings with the `get_…()` functions from `source_controller/internal/helpers.py`, and how to combine them into a decision.
+
+  #subtask[
+    Implement the bodies of `open_valves()` and `close_valves()`, following the comments in the code:
+    - Command both valves of Bodmen with the functions you implemented earlier: the spring valve over MQTT, the inlet valve over Modbus.
+    - The order of the two commands matters: the water from the spring must never push against a closed inlet valve. Decide in which order each function commands the valves.
+  ]
+
+  #subtask[
+    Test your implementation:
+    - Start a Wireshark capture with the display filter `mqtt || modbus`, then start your controller.
+    - In SCADA, set the operating mode of Bodmen to *Force-Close*, then to *Force-Open*, and check the valve states in SCADA.
+    - In your capture, check the order of the `valve/set` message and of the `Write Single Coil` request, for closing and for opening.
+  ]
+
+  #subtask[
+    Implement the body of `is_turbidity_alarm()`, following the comments in the code:
+    - Return `True` when the turbidity is above the turbidity limit.
+    - Return `False` when no turbidity value is available.
+    - The alarm does not depend on the automatic shutoff: it is raised even when the shutoff is off.
+  ]
+
+  #subtask[
+    Test your implementation:
+    - In SCADA, set the operating mode back to *Auto* and set the turbidity limit below the current turbidity of Bodmen.
+    - Check that the turbidity alarm is raised.
+    - Set the turbidity limit back to `1.5` NTU and confirm that the alarm is cleared.
+  ]
+
+  #subtask[
+    Implement the body of `should_auto_open()`, following the comments in the code:
+    - Return `False` (close the valves) only when the automatic shutoff is on _and_ the turbidity alarm is raised.
+    - Return `True` (open the valves) in all the other cases.
+  ]
+
+  #subtask[
+    Test your implementation:
+    - In SCADA, make sure that the operating mode is back to *Auto*.
+    - Turn the automatic shutoff off and set the turbidity limit below the current turbidity of Bodmen.
+    - Check that the valves are kept open and that the turbidity alarm is raised.
+    - Turn the automatic shutoff on.
+    - Check that the valves close and that the turbidity alarm stays active.
+    - Set the turbidity limit back to `1.5` NTU.
+    - Confirm that the valves open again and that the alarm is cleared.
+  ]
+
+  #subtask[
+    Make sure that the automatic shutoff is on and that the turbidity limit is back to `1.5` NTU. Then stop your controller.
+  ]
+
+][][
+
 ]
