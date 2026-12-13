@@ -8,7 +8,7 @@
   serie_title: "Modbus & MQTT",
   pictures: none, //image("res/Task2.png", width: 75%),
   abstract: [
-    #todo[]
+    This laboratory combines Modbus/TCP and MQTT in the simulated water supply of a mountain village. A new spring, Bodmen, has local devices at the reservoir that are reached over Modbus/TCP, and remote devices in the mountains that communicate through an MQTT broker. First, you will inspect the data exchanged on Modbus/TCP and MQTT. Then you will complete a Python controller that reads the local values over Modbus/TCP, commands both valves, relays the values to SCADA over MQTT, and closes the spring when the water gets too turbid.
   ]
 )
 
