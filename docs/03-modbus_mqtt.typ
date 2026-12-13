@@ -415,7 +415,7 @@ Most of the controller is already implemented for you: the connections to the br
     - Find the topic and the payloads of the valve command in @tab:mqtt:remote.
     - Publish the payload that matches the parameter `is_open`.
   ]
-
+/*
   #subtask[
     Implement the body of `subscribe_spring_flow()`, following the comments in the code:
     - Find the topic of the spring flow meter in @tab:mqtt:remote.
@@ -427,7 +427,7 @@ Most of the controller is already implemented for you: the connections to the br
     - Check that the payload is a number equal to or greater than 0.0.
     - Save the value with the appropriate helper function.
   ]
-
+*/
   #subtask[
     Start a Wireshark capture, then start your controller in PyCharm or in a terminal:
     #shell[```shell
@@ -465,19 +465,19 @@ Most of the controller is already implemented for you: the connections to the br
       `read_input_register` returns the raw value of the register, without any scaling.
     ]
   ]
-
+/*
   #subtask[
     Implement the body of `read_inflow_lpm()`, following the comments in the code:
     - Find the address and the scaling of the inflow meter in @tab:modbus.
     - Read the register and return the value in L/min.
   ]
+*/
 
   #subtask[
     Implement the body of `read_turbidity_ntu()`, following the comments in the code:
     - Find the address and the scaling of the turbidity sensor in @tab:modbus.
     - Read the register and return the value in NTU.
   ]
-
   #subtask[
     Implement the body of `write_inlet_valve()`, following the comments in the code:
     - Find the address of the inlet valve in @tab:modbus.
@@ -493,15 +493,11 @@ Most of the controller is already implemented for you: the connections to the br
   You will relay the local values to SCADA: read them over Modbus and publish them over MQTT. Work in `source_controller/relay.py`.
 
   #subtask[
-    Implement the body of `relay_inflow()`, following the comments in the code:
-    - Find the topic of the inflow in @tab:mqtt:relay.
+    Implement the body of `relay_turbidity()`, following the comments in the code:
+    - Find the topic of the turbidity in @tab:mqtt:relay.
     - Read the inflow with the suitable function you implemented earlier.
     - Publish the value on the topic.
     - Return the value as well.
-  ]
-
-  #subtask[
-    Implement the body of `relay_turbidity()` in the same way, with the topic of the turbidity in @tab:mqtt:relay and the function you implemented earlier.
   ]
 
   #subtask[
@@ -510,17 +506,10 @@ Most of the controller is already implemented for you: the connections to the br
 
   #subtask[
     In your capture, observe how your controller polls the registers:
-    - Find the requests that read the inflow meter and the turbidity sensor.
+    - Find the requests that read the inflow meter and the turbidity sensor (Wireshark shows the Modbus Register as `Refernce Number` field).
     - How often does your controller send them?
   ]
 
-  #subtask[
-    In SCADA, set the operating mode of Bodmen to *Force-Close*, then to *Force-Open*. Find the two `Write Single Coil` requests in your capture. Which values does your controller write?
-  ]
-
-  #subtask[
-    Set the operating mode back to *Auto* and stop your controller.
-  ]
 
 ][][
 
