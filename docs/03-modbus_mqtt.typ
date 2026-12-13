@@ -572,3 +572,13 @@ Most of the controller is already implemented for you: the connections to the br
 ][][
 
 ]
+
+#pagebreak()
+
+= Deploy the Controller (Bonus Task)
+
+Prepare a `Dockerfile` that would allow to deploy your controller to the WAGO PLC 😉
+
+= Submision
+
+For submisson, put the files `logic.py`, `modbus.py`, `mqtt.py`, and `relay.py` in a zip file called `solution.zip` and publish it to Cyberlearn along with your report.
