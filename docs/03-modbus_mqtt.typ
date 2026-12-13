@@ -155,6 +155,8 @@ https://mqttx.app/downloads
   No deliverable.
 ]
 
+#pagebreak()
+
 = Working with MQTT
 
 In this section, you will watch the MQTT traffic between MQTTX and the broker with Wireshark, and learn how the simulation and the broker use some MQTT features. Keep MQTTX connected and subscribed to `<USER_NAME>/#` during the whole section.
@@ -166,61 +168,53 @@ The simulation device reaches the broker through its own uplink to the school ne
   You will capture the MQTT messages while the simulation starts and stops, then explain them. Answer the questions in your report and illustrate them with screenshots.
 
   #subtask[
-    Start Wireshark and select your Ethernet interface. The broker uses port #mqtt-broker-port instead of the standard MQTT port `1883`, so Wireshark does not decode it as MQTT by default. Open `Edit` $->$ `Preferences` $->$ `Protocols` $->$ `MQTT` and separated by a comma add #mqtt-broker-port to `MQTT TCP port(s)`. Then use the display filter `mqtt`.
-  ]
-
-  #subtask[
     Disconnect the simulation device from its power supply.
-    Start a capture, then connect the simulation device to its power supply again and wait until MQTT messages arrive.
   ]
 
   #subtask[
-    Disconnect the simulation device from its power supply again, wait about 20 s, then stop the capture.
+    Start Wireshark and select your Ethernet interface. The broker uses port #mqtt-broker-port instead of the standard MQTT port `1883`, so Wireshark does not decode it as MQTT by default. Open `Edit` $->$ `Preferences` $->$ `Protocols` $->$ `MQTT` and separated by a comma add #mqtt-broker-port to `MQTT TCP port(s)`. Then start a capture and use the display filter `mqtt`.
+  ]
+
+  #subtask[
+    Reconnect the simulation device to its power supply and wait until MQTT messages arrive.
+  ]
+
+  #subtask[
+    Disconnect the simulation device from its power supply, wait about 20 s, then stop the capture.
   ]
 
   #subtask[
     In your capture, find the two `Publish Message` packets on the topic\
     `<USER_NAME>/simulation/status`, and answer the following questions:
-    + Who published the message `online`, and when?
+    + Who (simulation device or broker) initially published the message `online`, and when?
     + The simulation device was off when the message `offline` arrived. Who published it, and how did it know what to send?
     + Why did the message `offline` arrive some time after you cut the power?
-    + What is the retained flag of a message for?
-    + Which MQTT concepts are involved?
+    + What is the retained flag of a message for and was is used in some way here? Which MQTT concepts are involved?
+  ]
+
+
+  Now verify your statements and claims from the previous step:
+  #subtask[
+    In MQTTX, clear the message history, disable the subscription to `<USER_NAME>/#` (right click on the subscription, then `Disable`) and add a subscription to `<USER_NAME>/simulation/status`.
+    What do you see? Does this support your previous statements?
   ]
 
   #subtask[
-    Verify your claims: in MQTTX, add a subscription to `<USER_NAME>/simulation/status`, then disconnect and reconnect the connection. Explain what you observe.
+    Reconnect the simulation device to its power supply and wait until MQTT messages arrive.
+    What do you see? Does this support your previous statements?
   ]
 
 ][][
-  #todo[Reference capture: tshark excerpts and Wireshark screenshot of the two `Publish Message` packets, verified on the rack]
 
-  + *Decode As:* `TCP port 1884 → MQTT`. Without it, Wireshark shows the traffic as plain TCP.
-
-  + No answer expected.
-
-  + On power-up, the simulation connects to the broker and publishes its current state. Under `<USER_NAME>/#`, MQTTX receives `simulation/status` = `online`, `simulation/time`, and the `flow_lpm` and `valve/state` of the springs.
-
-  + The message `offline` arrives about 15 s after the power cut.
-
-  + *Model answer:*
-    - `online` is published by the *simulation* itself, every time it connects (or reconnects) to the broker. The capture shows it as a message from the broker to MQTTX, because the broker forwards it to all the subscribers.
-    - `offline` is published by the *broker*. When the simulation connects, it registers a *Last Will* (topic `<USER_NAME>/simulation/status`, message `offline`, retained, QoS 1). The broker publishes the Last Will when the client disappears without a regular disconnect, for example after a power cut.
-    - The broker only notices the dead client through the *keep-alive*. The simulation connects with a keep-alive of 10 s. The broker considers the client dead after 1.5 × keep-alive without any packet, so about 15 s.
-    - A *retained* message is stored by the broker, the last one per topic, and is sent immediately to every new subscriber of the topic. A new subscriber therefore learns the current status at once, without waiting for the next change.
-    - Concepts: Last Will and Testament, keep-alive, retained messages. Together they give the status of a client (online/offline) at any time.
-
-    *Check for:* `offline` is attributed to the broker, not to the simulation, and the delay is explained with the keep-alive.
-
-    *Common mistakes:* "the simulation sent `offline` before switching off" (it had no power); confusing the retained flag with QoS.
-
-  + After the reconnect, MQTTX immediately receives `offline` on\
-    `<USER_NAME>/simulation/status`, marked as retained, although the simulation is off. The broker kept the last message of the topic and delivered it on subscription: this confirms the retained flag. A regular disconnect of MQTTX does not trigger a Last Will, so this step does not verify the Last Will.
 ]
 
 #task[Command the Spring Valve][
 
   You will open and close the spring valve of Bodmen by hand from MQTTX, and follow the messages in MQTTX and in Wireshark. Answer the questions in your report and illustrate them with screenshots.
+
+  #subtask[
+    In MQTTX, disable all existing subscriptions and add a new one to `<USER_NAME>/spring/bodmen/valve/#`.
+  ]
 
   #subtask[
     Start a new capture with the display filter `mqtt`.
@@ -230,13 +224,12 @@ The simulation device reaches the broker through its own uplink to the school ne
     In MQTTX, publish the message `open` to the topic\
     `<USER_NAME>/spring/bodmen/valve/set`.
     Do not tick *Retain* when you publish a command.
-
   ]
 
   #subtask[
     Answer the following questions:
     + Which messages appear in MQTTX after you published?
-    + Who sent each of these messages? Confirm it with your capture.
+    + Who initially sent each of these messages? Confirm it with your capture.
   ]
 
   #subtask[
@@ -244,24 +237,7 @@ The simulation device reaches the broker through its own uplink to the school ne
   ]
 
 ][][
-  #todo[Reference capture: tshark excerpts and Wireshark screenshot of the publish and the answers, verified on the rack]
 
-  + No answer expected.
-
-  + No answer expected.
-
-  + *Model answer:* MQTTX shows:
-    - its own message `open` on `<USER_NAME>/spring/bodmen/valve/set`. MQTTX sent it to the broker, and the broker sends it back because MQTTX is subscribed to `<USER_NAME>/#`, which also matches this topic.
-    - `open` on `<USER_NAME>/spring/bodmen/valve/state`, published by the simulation after it opened the valve.
-    - a new value on `<USER_NAME>/spring/bodmen/flow_lpm`, published by the simulation when the spring flow changes.
-
-    In the capture, the first `Publish Message` goes from the laptop to the broker (destination port #mqtt-broker-port). All the others come from the broker (source port #mqtt-broker-port): the broker forwards the messages of the simulation, which never talks to the laptop directly.
-
-    *Check for:* the student distinguishes the command (`valve/set`) from the state reported by the simulation (`valve/state`), and uses the direction of the packets as evidence.
-
-    *Common mistakes:* "MQTTX shows the message because it sent it" (it shows it because the broker forwarded it back); "the simulation sent the messages to the laptop".
-
-  + The same sequence with `closed`: the echo of `valve/set`, then `valve/state` = `closed` and the new `flow_lpm` value.
 ]
 
 #pagebreak()
