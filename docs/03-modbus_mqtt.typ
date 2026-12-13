@@ -18,7 +18,7 @@ In this laboratory, you will work on the water supply of a small mountain villag
 
 #figure(
   plant-overview-fig,
-  caption: [Water supply plant - elements, controllers and protocols]
+  caption: [Water supply plant: elements, controllers and protocols]
 ) <fig:plant-overview>
 
 == The Plant Today
@@ -36,7 +36,7 @@ All the sensors and actuators of the existing plant are wired to the controller 
 To meet the growing demand, the municipality is adding a second spring, *Bodmen*. The legacy controller cannot take it over: its source code is lost, and reprogramming a controller that supplies drinking water is too risky. The legacy controller therefore stays as it is, and a *new controller* is added for the Bodmen spring.
 
 The elements of the Bodmen spring are in two places:
-- *Local elements*, at the reservoir: the inflow meter, the turbidity sensor and the inlet valve. Like for the *Stafel* spring, they are wired and reached over Modbus/TCP.
+- *Local elements*, at the reservoir: the inflow meter, the turbidity sensor and the inlet valve. As for the *Stafel* spring, they are wired and reached over Modbus/TCP.
 - *Remote elements*, at the spring itself: the flow meter and the spring valve. The spring lies high in the mountains, where no cable can be laid. These devices communicate over LoRaWAN, a low-power, long-range radio network. A LoRaWAN gateway receives their radio frames and passes them to a network server, which publishes the values on an MQTT broker and forwards the commands back to the devices. In this lab, everything up to the MQTT broker is simulated: you only deal with the broker.
 
 The SCADA system has already been updated for the new spring. It gets all the Bodmen values over MQTT, and the operator sets the Bodmen operating mode the same way as for Stafel. @fig:plant-overview shows the plant, the controllers and the protocols that connect them.
@@ -45,7 +45,7 @@ The SCADA system has already been updated for the new spring. It gets all the Bo
 
 You will implement the new controller for the Bodmen spring. It must behave like the legacy controller, so that for the operator Bodmen looks and works exactly like Stafel. Your controller reads the local values and commands the inlet valve over Modbus/TCP, reads the spring flow and commands the spring valve over MQTT, and reports to SCADA over MQTT. You first develop and test it in Python on your laptop, then deploy it as a Docker container on the WAGO controller of the IIoT Rack.
 
-= Setup the Lab
+= Set Up the Lab
 
 You work on the IIoT Rack you already know from the previous labs: its Edge Router provides the rack LAN `192.168.1.0/24` and connects it to the school network (the blue network) on its WAN side. In this lab, you use the following devices:
 - *Edge Router*: the rack LAN and the gateway to the school network.
@@ -83,7 +83,7 @@ You work on the IIoT Rack you already know from the previous labs: its Edge Rout
     Open the SCADA page in your browser: #scada-url.
 
     #infobox[
-      SCADA shows the Bodmen spring as unreachable and its valves stay closed. This is expected: the Bodmen spring has no controller yet, until you run your own.
+      SCADA shows the Bodmen spring as unreachable and its valves stay closed. This is expected: the Bodmen spring has no controller until you run your own.
     ]
   ]
 
@@ -114,7 +114,7 @@ The MQTT broker runs on a school server (#mqtt-broker-host). You can reach it fr
 Download and install the MQTTX desktop application from the official website:\
 https://mqttx.app/downloads
 
-#task[Connect to the MQTT broker][
+#task[Connect to the MQTT Broker][
 
   You will generate your password, connect to the broker and subscribe to your topics.
   No deliverables required for this task.
@@ -172,7 +172,7 @@ The simulation device reaches the broker through its own uplink to the school ne
   ]
 
   #subtask[
-    Start Wireshark and select your Ethernet interface. The broker uses port #mqtt-broker-port instead of the standard MQTT port `1883`, so Wireshark does not decode it as MQTT by default. Open `Edit` $->$ `Preferences` $->$ `Protocols` $->$ `MQTT` and separated by a comma add #mqtt-broker-port to `MQTT TCP port(s)`. Then start a capture and use the display filter `mqtt`.
+    Start Wireshark and select your Ethernet interface. The broker uses port #mqtt-broker-port instead of the standard MQTT port `1883`, so Wireshark does not decode it as MQTT by default. Open `Edit` $->$ `Preferences` $->$ `Protocols` $->$ `MQTT` and add #mqtt-broker-port to `MQTT TCP port(s)`, separated from the existing port by a comma. Then start a capture and use the display filter `mqtt`.
   ]
 
   #subtask[
@@ -189,19 +189,19 @@ The simulation device reaches the broker through its own uplink to the school ne
     + Who (simulation device or broker) initially published the message `online`, and when?
     + The simulation device was off when the message `offline` arrived. Who published it, and how did it know what to send?
     + Why did the message `offline` arrive some time after you cut the power?
-    + What is the retained flag of a message for and was is used in some way here? Which MQTT concepts are involved?
+    + What is the retained flag of a message for, and was it used here? Which MQTT concepts are involved?
   ]
 
 
-  Now verify your statements and claims from the previous step:
+  Now verify your answers from the previous step:
   #subtask[
     In MQTTX, clear the message history, disable the subscription to `<USER_NAME>/#` (right click on the subscription, then `Disable`) and add a subscription to `<USER_NAME>/simulation/status`.
-    What do you see? Does this support your previous statements?
+    What do you see? Does this support your answers?
   ]
 
   #subtask[
     Reconnect the simulation device to its power supply and wait until MQTT messages arrive.
-    What do you see? Does this support your previous statements?
+    What do you see? Does this support your answers?
   ]
 
 ][][
@@ -495,7 +495,7 @@ Most of the controller is already implemented for you: the connections to the br
   #subtask[
     Implement the body of `relay_turbidity()`, following the comments in the code:
     - Find the topic of the turbidity in @tab:mqtt:relay.
-    - Read the inflow with the suitable function you implemented earlier.
+    - Read the turbidity with the suitable function you implemented earlier.
     - Publish the value on the topic.
     - Return the value as well.
   ]
@@ -506,7 +506,7 @@ Most of the controller is already implemented for you: the connections to the br
 
   #subtask[
     In your capture, observe how your controller polls the registers:
-    - Find the requests that read the inflow meter and the turbidity sensor (Wireshark shows the Modbus Register as `Refernce Number` field).
+    - Find the requests that read the inflow meter and the turbidity sensor (Wireshark shows the Modbus register number in the field `Reference Number`).
     - How often does your controller send them?
   ]
 
@@ -577,8 +577,8 @@ Most of the controller is already implemented for you: the connections to the br
 
 = Deploy the Controller (Bonus Task)
 
-Prepare a `Dockerfile` that would allow to deploy your controller to the WAGO PLC 😉
+Write a `Dockerfile` that lets you deploy your controller on the WAGO CC100 😉
 
-= Submision
+= Submission
 
-For submisson, put the files `logic.py`, `modbus.py`, `mqtt.py`, and `relay.py` in a zip file called `solution.zip` and publish it to Cyberlearn along with your report.
+Put the files `logic.py`, `modbus.py`, `mqtt.py` and `relay.py` in a zip file named `solution.zip`, and upload it to Cyberlearn with your report.
