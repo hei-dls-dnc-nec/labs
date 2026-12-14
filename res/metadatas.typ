@@ -18,3 +18,12 @@
 #let raspberry-pi-ip = [`192.168.1.4`]
 #let raspberry-pi-dns-name = [`dashboard.lan`]
 #let laptop-ip = [`192.168.1.100`]
+#let mqtt-broker-host = [`dls.synd.hevs.ch`]
+#let mqtt-broker-port = [`1884`]
+#let mqtt-password-generator-link = "https://dls.synd.hevs.ch"
+#let mqtt-shared-secret = [given on Cyberlearn]
+#let scada-url = [`http://192.168.1.2:9080`]
+#let simulation-url = [`http://<SIM_ID>.n32x.hevs.ch:8080`]
+#let wago-ip = [`192.168.1.2`]
+#let simulation-ip = [`192.168.1.5`]
+#let simulation-modbus-port = [`502`]
