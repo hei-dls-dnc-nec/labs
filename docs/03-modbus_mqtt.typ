@@ -68,7 +68,7 @@ You work on the IIoT Rack you already know from the previous labs: its Edge Rout
   ]
 
   #subtask[
-    Connect the `eth0` port of the simulation device to a free LAN port of the Edge Router.
+    Connect the `eth0` port of the simulation device to one of the ports `eth1` to `eth4` of the Edge Router. Do not use `eth0` of the Edge Router: it is the WAN port to the school network (the blue network).
   ]
 
   #subtask[
